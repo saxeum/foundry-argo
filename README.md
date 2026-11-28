@@ -42,7 +42,7 @@ clusters/staging/          what root applies
   projects/platform.yaml   the only project that may create cluster-scoped things
   addons/                  platform addons: monitoring, storageclass
 root/application.yaml      the seed, applied once by a human
-install/                   Argo CD's own install values
+
 addons/                    addon values
 environments/<env>/values.yaml   platform-owned envelope; applied last
 profiles/<tier>/values.yaml      poc | internal | external, beneath the envelope
