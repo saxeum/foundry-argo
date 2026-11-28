@@ -7,11 +7,14 @@ replicaCount: 1
 pdb:
   enabled: false
 
-# Dev is reached through a port-forward, not the public edge. The hostname is
-# still passed by the ApplicationSet, so turning this on is one line plus the
-# certificate and WAF ARNs from terraform/edge.
+# Dev is served at dev-app1.foonix.net. The Ingress joins the same ALB as every
+# other Application (group "foundry"), so this adds a host rule and no new load
+# balancer; the certificate is the wildcard *.foonix.net and the WAF ACL is the
+# shared edge one, so neither is a per-environment resource either.
 ingress:
-  enabled: false
+  enabled: true
+  certificateArn: arn:aws:acm:ap-southeast-2:619071335809:certificate/a29e4b79-d941-49aa-86e5-de2ab97de85b
+  wafAclArn: arn:aws:wafv2:ap-southeast-2:619071335809:regional/webacl/foundry-edge/041b1a28-7eae-4916-9997-313186c690a6
 
 # The API fetches the OIDC discovery document at boot, so without 443 egress the
 # pod crash-loops. This is not part of the edge being off.

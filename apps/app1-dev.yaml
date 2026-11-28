@@ -12,7 +12,7 @@ env: dev
 namespace: app1
 tier: internal
 chartVersion: "0.4.1"
-host: app1.foonix.net
+host: dev-app1.foonix.net
 web: true
 database: app1
 owners: [saxeum]
