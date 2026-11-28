@@ -1,0 +1,4 @@
+# The SPA's own values. The app-web chart serves a static build from an nginx
+# image, so this is the image and nothing else.
+image:
+  repository: 619071335809.dkr.ecr.ap-southeast-2.amazonaws.com/app1-web

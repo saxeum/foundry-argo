@@ -1,0 +1,24 @@
+# The API's own values. Everything an Application renders is in this repository:
+# the chart tag and the digests in apps/app1-dev.yaml, the envelope and profile
+# under environments/ and profiles/, and this file.
+#
+# Secret *references*, never values: the chart renders valueFrom.secretKeyRef,
+# so these are names and keys that someone creates out of band.
+app:
+  secrets:
+    - name: app1-api
+      key: DATABASE_URL
+      env: DATABASE_URL
+    # The OAuth client, created out of band from AWS Secrets Manager (app1/oauth).
+    - name: app1-oauth
+      key: GOOGLE_CLIENT_ID
+      env: GOOGLE_CLIENT_ID
+    - name: app1-oauth
+      key: GOOGLE_CLIENT_SECRET
+      env: GOOGLE_CLIENT_SECRET
+    - name: app1-oauth
+      key: GOOGLE_REDIRECT_URL
+      env: GOOGLE_REDIRECT_URL
+
+image:
+  repository: 619071335809.dkr.ecr.ap-southeast-2.amazonaws.com/app1-api

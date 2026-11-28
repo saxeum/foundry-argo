@@ -11,10 +11,11 @@ metadata:
 spec:
   description: app1 — its own namespaces, its own sources, nothing cluster-scoped
   sourceRepos:
-    # The charts, and the platform values the ApplicationSet reads for this app.
+    # The charts, and the values the ApplicationSet reads for this app: its own
+    # under apps/values/, the profiles and the environment envelope. The app
+    # repository is not a source — it is read to be built, not to be deployed.
     - https://github.com/saxeum/foundry.git
     - https://github.com/saxeum/foundry-argo.git
-    - https://github.com/saxeum/app1.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "app1-*"

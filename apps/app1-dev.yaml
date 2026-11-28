@@ -1,9 +1,11 @@
 # One file per app and environment. The image digests are the deploy: bump one
 # here and the ApplicationSet re-renders that environment on its next poll.
+#
+# Source: https://github.com/saxeum/app1.git -- named here rather than as a
+# field, because nothing reads the app repository to deploy it. Its own values
+# are apps/values/app1-<component>.yaml.
 name: app1
 env: dev
-repo: https://github.com/saxeum/app1.git
-revision: main
 namespace: app1
 tier: internal
 chartVersion: "0.4.1"

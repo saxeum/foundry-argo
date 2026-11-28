@@ -39,22 +39,30 @@ yq -e '.spec.goTemplateOptions | contains(["missingkey=error"])' "$appset" >/dev
   || fail "the appset asks Argo to create a Namespace, which the app project forbids"
 
 # The template's sources, in the order the templatePatch restates them.
+#
+# There is no source for the app repository. Everything an Application renders
+# lives here: the chart tag and the digests in the registry, the envelope and
+# profiles, and apps/values/<app>-<component>.yaml. The app repository is read
+# to be built, never to be deployed, so a deploy cannot need a commit there and
+# Argo never reads one repository at two revisions.
 sources=$(yq -r '.spec.template.spec.sources | length' "$appset")
-[ "$sources" = "4" ] || fail "the template has $sources sources, want 4"
+[ "$sources" = "3" ] || fail "the template has $sources sources, want 3"
 yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-api")' "$appset" >/dev/null \
   || fail "no api chart source"
 yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-web")' "$appset" >/dev/null \
   || fail "no web chart source"
-yq -e '.spec.template.spec.sources[] | select(.ref == "app")' "$appset" >/dev/null || fail "no app ref"
+if yq -e '.spec.template.spec.sources[] | select(.ref == "app")' "$appset" >/dev/null 2>&1; then
+  fail "the appset still reads the app repository"
+fi
 yq -e '.spec.template.spec.sources[] | select(.ref == "argo") | .repoURL == "https://github.com/saxeum/foundry-argo.git"' "$appset" >/dev/null \
   || fail "the argo ref is not this repository"
 yq -e '.spec.template.spec.sources[] | select(.ref == "argo") | .targetRevision == "main"' "$appset" >/dev/null \
   || fail "the argo ref is not main"
 
-# Values: this repository supplies the profile and the envelope; the app repo
-# supplies its own; the digest is a parameter from the registry, not a values
-# file, so it cannot be set in two places.
-for vf in '$argo/profiles/{{ .tier }}/values.yaml' '$argo/environments/{{ .env }}/values.yaml'; do
+# Values: this repository supplies the app's own values, the profile and the
+# envelope; the digest is a parameter from the registry, not a values file, so
+# it cannot be set in two places.
+for vf in '$argo/apps/values/{{ .name }}-api.yaml' '$argo/profiles/{{ .tier }}/values.yaml' '$argo/environments/{{ .env }}/values.yaml'; do
   yq -e ".spec.template.spec.sources[].helm.valueFiles[]? | select(. == \"$vf\")" "$appset" >/dev/null \
     || fail "appset is missing valueFile $vf"
 done
@@ -67,7 +75,7 @@ if yq -e '.spec.template.spec.sources[].helm.valueFiles[]? | select(test("values
 fi
 
 # templatePatch restates the sources for an API-only app; it must agree with the
-# template's first three or the two drift.
+# template's first two or the two drift.
 yq -r '.spec.templatePatch' "$appset" > "$tmp/patch.yaml"
 python3 - "$tmp/patch.yaml" "$tmp/patch-api.yaml" <<'PY'
 import sys
@@ -80,14 +88,16 @@ for line in src:
     if all(keep): out.append(line)
 open(sys.argv[2], "w").write("".join(out))
 PY
-[ "$(yq -r '.spec.sources | length' "$tmp/patch-api.yaml")" = "3" ] \
-  || fail "the api-only patch does not restate three sources"
-diff <(yq -o=json '.spec.template.spec.sources | .[0:3]' "$appset") <(yq -o=json '.spec.sources' "$tmp/patch-api.yaml") >/dev/null \
-  || fail "templatePatch sources differ from the template's first three"
+[ "$(yq -r '.spec.sources | length' "$tmp/patch-api.yaml")" = "2" ] \
+  || fail "the api-only patch does not restate two sources"
+diff <(yq -o=json '.spec.template.spec.sources | .[0:2]' "$appset") <(yq -o=json '.spec.sources' "$tmp/patch-api.yaml") >/dev/null \
+  || fail "templatePatch sources differ from the template's first two"
 
-# The registry: one file per app and environment.
+# The registry: one file per app and environment. No repository or revision:
+# nothing reads the app repository any more, so a field naming it would be a
+# claim with no reader.
 for f in apps/*.yaml; do
-  for key in name env repo revision namespace tier chartVersion host web database owners image; do
+  for key in name env namespace tier chartVersion host web database owners image; do
     [ "$(yq -r ".$key // \"missing\"" "$f")" != "missing" ] || fail "$f has no $key"
   done
   [ -f "clusters/staging/projects/$(yq -r '.name' "$f").yaml" ] \
@@ -124,8 +134,8 @@ for v in $(for f in apps/*.yaml; do yq -r '.chartVersion' "$f"; done | sort -u);
   printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "chartVersion $v is not semver"
 done
 
-# Every repository the ApplicationSet reads for an app must be permitted by that
-# app's AppProject. An unpermitted source makes the Application InvalidSpecError,
+# Every repository the ApplicationSet reads must be permitted by the app's
+# AppProject. An unpermitted source makes the Application InvalidSpecError,
 # and the sync column then reads Unknown — a failure that looks like Argo being
 # slow rather than a policy rejection.
 for f in apps/*.yaml; do
@@ -133,8 +143,7 @@ for f in apps/*.yaml; do
   project=clusters/staging/projects/$name.yaml
   [ -f "$project" ] || fail "$f has no AppProject"
   permitted=$(yq -r '.spec.sourceRepos[]' "$project")
-  repos=$( { yq -r '.repo' "$f"; \
-             yq -r '.spec.template.spec.sources[].repoURL' "$appset" | grep -v '{{'; } | sort -u )
+  repos=$(yq -r '.spec.template.spec.sources[].repoURL' "$appset" | grep -v '{{' | sort -u)
   while IFS= read -r repo; do
     [ -n "$repo" ] || continue
     printf '%s\n' "$permitted" | grep -qxF "$repo" || fail "$project does not permit $repo"
