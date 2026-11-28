@@ -65,11 +65,11 @@ spec:
                 value: '{{ .name }}-owner'
               - name: caSecret.name
                 value: foundry-rds-ca
-              # The image is a deploy decision, not an app value: bumping this
-              # line in apps/<app>-<env>.yaml is the deploy. It wins over any
-              # digest left in the app's values.
+              # The image is a deploy decision, not an app value: the registry
+              # declares a commit, and scripts/resolve-digests.sh resolves it to
+              # the digest rendered here. A digest cannot move; a tag can.
               - name: image.digest
-                value: '{{ .image.api }}'
+                value: '{{ .digest.api }}'
 
         - repoURL: https://github.com/saxeum/foundry.git
           targetRevision: 'v{{ .chartVersion }}'
@@ -86,7 +86,7 @@ spec:
               - name: ingress.host
                 value: '{{ .host }}'
               - name: image.digest
-                value: '{{ .image.web }}'
+                value: '{{ .digest.web }}'
 
       syncPolicy:
         automated:
@@ -137,5 +137,5 @@ spec:
               - name: caSecret.name
                 value: foundry-rds-ca
               - name: image.digest
-                value: '{{ .image.api }}'
+                value: '{{ .digest.api }}'
     {{- end }}

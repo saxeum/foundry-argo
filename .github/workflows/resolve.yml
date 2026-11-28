@@ -1,0 +1,60 @@
+name: resolve
+
+# A deploy is a commit sha in apps/<app>-<env>.yaml. This turns it into the
+# image digest the chart actually renders, so nobody pastes a digest and the
+# deployed value is provably the build of the commit that was reviewed.
+#
+# The workflow commits the resolved digest back to main. It is not a deploy on
+# its own: Argo re-renders when the commit lands, which is the same act the
+# digest line used to be.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/*.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: resolve-digests
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    # The bot's own commit touches apps/*.yaml and would re-enter here. Exit
+    # early instead of resolving what was just resolved.
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install yq
+        run: |
+          curl -fsSL https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_amd64 -o /tmp/yq
+          sudo install -m 0755 /tmp/yq /usr/local/bin/yq
+          yq --version
+
+      # Read only: this role may describe images in this account and nothing
+      # else. No static credentials, and no push permission for a job that only
+      # looks digests up.
+      - uses: aws-actions/configure-aws-credentials@ececac1a45f3b08a01d2dd070d28d111c5fe6722 # v4.1.0
+        with:
+          role-to-assume: ${{ vars.AWS_RESOLVE_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      - name: Resolve commits to digests
+        run: ./scripts/resolve-digests.sh
+
+      - name: Commit the resolved digests
+        run: |
+          if git diff --quiet; then
+            echo "every declared commit already resolves to its recorded digest"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "resolve: digests for $(git diff --name-only | xargs -n1 basename | paste -sd' ' -)"
+          git push

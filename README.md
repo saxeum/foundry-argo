@@ -5,19 +5,33 @@ AppProjects, the ApplicationSet, the addons, and the app registry. Read at `main
 
 ## Deploying a version
 
-`apps/<app>-<env>.yaml` carries the image digests. Bump one line, merge, and the
-ApplicationSet re-renders that Application on its next poll:
+`apps/<app>-<env>.yaml` carries the commit whose build runs. Bump one line, merge,
+and the ApplicationSet re-renders that Application once the digest resolves:
 
 ```yaml
 # apps/app1-staging.yaml
-image:
+image:                                     # the deploy: the commit to run
+  api: e54c26f7b26c6611ad7410ca673f3335f051708b
+  web: 7acad192bb4df2928079ac71e1c9e023dc133f41
+digest:                                    # resolved from it, never typed
   api: sha256:48dc4860202a69d2b69cfd728e71ecc43f958754a6a119b15ab6844dd9addac0
   web: sha256:bc670d347161ecbe6cda8f88b1af4b5e144c6854ddacab6cda78147524993313
 ```
 
+A human edits `image.*`: the commit whose build should run. The `resolve`
+workflow runs `scripts/resolve-digests.sh`, looks that commit's tag up in ECR,
+and commits the digest it finds. The chart renders `digest.*`, because a tag can
+move after review and a digest cannot — so the value someone reviews is a
+commit, and the value the cluster runs is proof of that commit's build.
+
+Locally, the same script with your own credentials:
+
+```
+./scripts/resolve-digests.sh
+```
+
 Nothing else needs to change for a deploy: not the app repository, not the
-charts, not a tag. A digest is a deploy decision, so it lives where the
-Application is declared.
+charts, not a chart tag.
 
 ## What lives here
 
