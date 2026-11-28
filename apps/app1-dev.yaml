@@ -1,0 +1,16 @@
+# One file per app and environment. The image digests are the deploy: bump one
+# here and the ApplicationSet re-renders that environment on its next poll.
+name: app1
+env: dev
+repo: https://github.com/saxeum/app1.git
+revision: main
+namespace: app1
+tier: internal
+chartVersion: "0.4.1"
+host: app1.foonix.net
+web: true
+database: app1
+owners: [saxeum]
+image:
+  api: sha256:b7a935a908f929763bcbb3a5946a8e758782470c0da4fa696b62973d97dd98d0
+  web: sha256:b1adb5622b970689b97194db91b3d727297e6448c525499c635d6afb0b5caa2d
