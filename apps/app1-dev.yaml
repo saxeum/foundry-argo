@@ -1,5 +1,7 @@
-# One file per app and environment. The image digests are the deploy: bump one
-# here and the ApplicationSet re-renders that environment on its next poll.
+# One file per app and environment. A deploy is one line: the commit whose build
+# should run here. scripts/resolve-digests.sh turns it into the digest the chart
+# renders, and the ApplicationSet re-renders that environment on its next poll
+# once the resolved digest lands.
 #
 # Source: https://github.com/saxeum/app1.git -- named here rather than as a
 # field, because nothing reads the app repository to deploy it. Its own values
@@ -14,5 +16,8 @@ web: true
 database: app1
 owners: [saxeum]
 image:
+  api: c01cb3d517a23a91400e21b0225e9d18c78500a5
+  web: c01cb3d517a23a91400e21b0225e9d18c78500a5
+digest:
   api: sha256:144820ae5f9d158e2e80a2046365d98a4013f8e85084d9ab80be7b44abfa311b
   web: sha256:434e29fc396abe828431c23782a5613b0627fb8ed246c0b3db2d2c828a6bd50a

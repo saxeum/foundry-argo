@@ -66,10 +66,10 @@ for vf in '$argo/apps/values/{{ .name }}-api.yaml' '$argo/profiles/{{ .tier }}/v
   yq -e ".spec.template.spec.sources[].helm.valueFiles[]? | select(. == \"$vf\")" "$appset" >/dev/null \
     || fail "appset is missing valueFile $vf"
 done
-yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-api") | .helm.parameters[] | select(.name == "image.digest") | .value == "{{ .image.api }}"' "$appset" >/dev/null \
-  || fail "the api digest is not a registry parameter"
-yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-web") | .helm.parameters[] | select(.name == "image.digest") | .value == "{{ .image.web }}"' "$appset" >/dev/null \
-  || fail "the web digest is not a registry parameter"
+yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-api") | .helm.parameters[] | select(.name == "image.digest") | .value == "{{ .digest.api }}"' "$appset" >/dev/null \
+  || fail "the api chart does not render the resolved digest"
+yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-web") | .helm.parameters[] | select(.name == "image.digest") | .value == "{{ .digest.web }}"' "$appset" >/dev/null \
+  || fail "the web chart does not render the resolved digest"
 if yq -e '.spec.template.spec.sources[].helm.valueFiles[]? | select(test("values-(dev|staging)"))' "$appset" >/dev/null 2>&1; then
   fail "appset still reads an app env values file; the digest would have two homes"
 fi
@@ -102,13 +102,16 @@ for f in apps/*.yaml; do
   done
   [ -f "clusters/staging/projects/$(yq -r '.name' "$f").yaml" ] \
     || fail "$f has no AppProject under clusters/staging/projects"
+  # The registry declares a commit; the digest is resolved from it by
+  # scripts/resolve-digests.sh. A pasted digest or a short sha in image.* means
+  # somebody skipped the resolver, and the two fields would drift apart.
   for component in api web; do
-    d=$(yq -r ".image.$component" "$f")
-    case "$d" in
-      "null"|"") fail "$f has no image.$component" ;;
-      sha256:*) [ ${#d} -eq 71 ] || fail "$f image.$component is not a full sha256" ;;
-      *) fail "$f image.$component is not a digest" ;;
-    esac
+    c=$(yq -r ".image.$component // \"\"" "$f")
+    printf '%s' "$c" | grep -qE '^[0-9a-f]{40}$' \
+      || fail "$f image.$component is '$c': want a commit sha, resolved by scripts/resolve-digests.sh"
+    d=$(yq -r ".digest.$component // \"\"" "$f")
+    printf '%s' "$d" | grep -qE '^sha256:[0-9a-f]{64}$' \
+      || fail "$f digest.$component is '$d': run scripts/resolve-digests.sh and commit the result"
   done
 done
 
