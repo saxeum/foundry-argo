@@ -19,6 +19,16 @@ Nothing else needs to change for a deploy: not the app repository, not the
 charts, not a tag. A digest is a deploy decision, so it lives where the
 Application is declared.
 
+## What lives here
+
+Everything an Application renders: the chart tag and the digests in the
+registry, the tier profile and environment envelope, and each app's own values
+under `apps/values/<app>-<component>.yaml` — image repository, environment
+entries and the *names* of the Secrets and keys it mounts. No Application reads
+the app repository at all. It is read to be built, never to be deployed, so a
+deploy cannot require a commit there and no Application reads one repository at
+two revisions.
+
 ## The rule
 
 | what | moves when | needs a tag |
@@ -36,6 +46,7 @@ a release and `Chart.yaml` recorded versions in which no chart had changed.
 
 ```
 apps/<app>-<env>.yaml      the registry: one file per app and environment
+apps/values/<app>-<comp>.yaml    the app's own values: image, env, secret refs
 clusters/staging/          what root applies
   appset.yaml              matrix over the registry → one Application per file
   projects/<app>.yaml      the tenancy boundary (namespace, no cluster-scoped)
@@ -52,7 +63,7 @@ Precedence, as Argo applies it:
 
 ```
 chart defaults
-  < app deploy/<component>/values.yaml
+  < apps/values/<app>-<component>.yaml      ← the app's own, now here
   < foundry-argo profiles/<tier>/values.yaml
   < environments/<env>/values.yaml          ← platform always wins
   < the registry's image digests             ← parameters beat valueFiles
@@ -60,10 +71,16 @@ chart defaults
 
 ## Adding an app
 
-One file per environment under `apps/`, plus the AppProject under
+One file per environment under `apps/`, its own values under `apps/values/`
+(one file per component), plus the AppProject under
 `clusters/staging/projects/`. Both `image.api` and `image.web` are required even
 for an app with `web: false`, because the template renders before the API-only
 patch removes the web source.
+
+The app's values file is not optional: the charts require `app.name` and
+`image.repository`, and `app.name` arrives as a registry parameter while the
+repository and the secret references come from that file. A registry entry with
+no values file fails its render rather than deploying a pod that cannot pull.
 
 ## Why this repo is public
 

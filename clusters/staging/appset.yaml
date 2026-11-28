@@ -37,15 +37,12 @@ spec:
         namespace: '{{ .namespace }}-{{ .env }}'
 
       sources:
-        # The app repo, read for its deploy values. A ref source is not applied.
-        - repoURL: '{{ .repo }}'
-          targetRevision: '{{ .revision }}'
-          ref: app
-
         # Platform values: the tier profile and the environment envelope. This
         # repository is read at main because it is configuration — a chart tag
         # has to mean the chart changed. foundry is read at the tag, by the two
-        # chart sources below, and nowhere else.
+        # chart sources below, and nowhere else. The app's own values are here
+        # too, under apps/values/, so no Application reads the app repository
+        # at all: it is read to be built, not to be deployed.
         - repoURL: https://github.com/saxeum/foundry-argo.git
           targetRevision: main
           ref: argo
@@ -56,10 +53,12 @@ spec:
           helm:
             releaseName: '{{ .name }}-api'
             valueFiles:
-              - '$app/deploy/api/values.yaml'
+              - '$argo/apps/values/{{ .name }}-api.yaml'
               - '$argo/profiles/{{ .tier }}/values.yaml'
               - '$argo/environments/{{ .env }}/values.yaml'
             parameters:
+              - name: app.name
+                value: '{{ .name }}'
               - name: ingress.host
                 value: '{{ .host }}'
               - name: migrations.ownerSecret.name
@@ -78,10 +77,12 @@ spec:
           helm:
             releaseName: '{{ .name }}-web'
             valueFiles:
-              - '$app/deploy/web/values.yaml'
+              - '$argo/apps/values/{{ .name }}-web.yaml'
               - '$argo/profiles/{{ .tier }}/values.yaml'
               - '$argo/environments/{{ .env }}/values.yaml'
             parameters:
+              - name: app.name
+                value: '{{ .name }}'
               - name: ingress.host
                 value: '{{ .host }}'
               - name: image.digest
@@ -107,16 +108,13 @@ spec:
   # templatePatch is a merge patch, not a JSON patch: Argo renders it, unmarshals
   # the result into an Application, and merges. A JSON-6902 "remove
   # /spec/sources/3" is rejected, and a merge patch replaces an array rather than
-  # removing one element, so an API-only app restates the three sources it keeps.
-  # check-argocd compares them with the template's first three, so they cannot
-  # drift. A web app keeps all four and gets an empty patch.
+  # removing one element, so an API-only app restates the two sources it keeps.
+  # check-argocd compares them with the template's first two, so they cannot
+  # drift. A web app keeps all three and gets an empty patch.
   templatePatch: |
     {{- if not .web }}
     spec:
       sources:
-        - repoURL: '{{ .repo }}'
-          targetRevision: '{{ .revision }}'
-          ref: app
         - repoURL: https://github.com/saxeum/foundry-argo.git
           targetRevision: main
           ref: argo
@@ -126,10 +124,12 @@ spec:
           helm:
             releaseName: '{{ .name }}-api'
             valueFiles:
-              - '$app/deploy/api/values.yaml'
+              - '$argo/apps/values/{{ .name }}-api.yaml'
               - '$argo/profiles/{{ .tier }}/values.yaml'
               - '$argo/environments/{{ .env }}/values.yaml'
             parameters:
+              - name: app.name
+                value: '{{ .name }}'
               - name: ingress.host
                 value: '{{ .host }}'
               - name: migrations.ownerSecret.name
