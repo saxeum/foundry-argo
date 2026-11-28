@@ -36,7 +36,7 @@ for f in apps/*.yaml; do
       || fail "$f image.$component is '$sha': want a full commit sha, not a digest or a tag"
 
     # The repository is declared once, in the component's values file.
-    repo_url=$(yq -r '.image.repository' "apps/values/$app-$component.yaml")
+    repo_url=$(yq -r '.image.repository' "values/$app-$component.yaml")
     repo=${repo_url##*/}
 
     digest=$(aws ecr describe-images --region "$region" --repository-name "$repo" \

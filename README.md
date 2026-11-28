@@ -37,7 +37,7 @@ charts, not a chart tag.
 
 Everything an Application renders: the chart tag and the digests in the
 registry, the tier profile and environment envelope, and each app's own values
-under `apps/values/<app>-<component>.yaml` — image repository, environment
+under `values/<app>-<component>.yaml` — image repository, environment
 entries and the *names* of the Secrets and keys it mounts. No Application reads
 the app repository at all. It is read to be built, never to be deployed, so a
 deploy cannot require a commit there and no Application reads one repository at
@@ -60,7 +60,7 @@ a release and `Chart.yaml` recorded versions in which no chart had changed.
 
 ```
 apps/<app>-<env>.yaml      the registry: one file per app and environment
-apps/values/<app>-<comp>.yaml    the app's own values: image, env, secret refs
+values/<app>-<comp>.yaml         the app's own values: image, env, secret refs
 clusters/staging/          what root applies
   appset.yaml              matrix over the registry → one Application per file
   projects/<app>.yaml      the tenancy boundary (namespace, no cluster-scoped)
@@ -77,7 +77,7 @@ Precedence, as Argo applies it:
 
 ```
 chart defaults
-  < apps/values/<app>-<component>.yaml      ← the app's own, now here
+  < values/<app>-<component>.yaml            ← the app's own, now here
   < foundry-argo profiles/<tier>/values.yaml
   < environments/<env>/values.yaml          ← platform always wins
   < the registry's image digests             ← parameters beat valueFiles
@@ -85,7 +85,7 @@ chart defaults
 
 ## Adding an app
 
-One file per environment under `apps/`, its own values under `apps/values/`
+One file per environment under `apps/`, its own values under `values/`
 (one file per component), plus the AppProject under
 `clusters/staging/projects/`. Both `image.api` and `image.web` are required even
 for an app with `web: false`, because the template renders before the API-only

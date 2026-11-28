@@ -27,8 +27,8 @@ spec:
         # CRDs are rendered unless skipCrds is true. Do not add includeCrds:
         # this Argo version's Application CRD does not have that field.
         valueFiles:
-          - $values/argocd/addons/monitoring/values-staging.yaml
-    - repoURL: https://github.com/saxeum/foundry.git
+          - $values/addons/monitoring/values-staging.yaml
+    - repoURL: https://github.com/saxeum/foundry-argo.git
       targetRevision: main
       ref: values
 
