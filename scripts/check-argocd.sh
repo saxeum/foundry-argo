@@ -124,4 +124,21 @@ for v in $(for f in apps/*.yaml; do yq -r '.chartVersion' "$f"; done | sort -u);
   printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "chartVersion $v is not semver"
 done
 
+# Every repository the ApplicationSet reads for an app must be permitted by that
+# app's AppProject. An unpermitted source makes the Application InvalidSpecError,
+# and the sync column then reads Unknown — a failure that looks like Argo being
+# slow rather than a policy rejection.
+for f in apps/*.yaml; do
+  name=$(yq -r '.name' "$f")
+  project=clusters/staging/projects/$name.yaml
+  [ -f "$project" ] || fail "$f has no AppProject"
+  permitted=$(yq -r '.spec.sourceRepos[]' "$project")
+  repos=$( { yq -r '.repo' "$f"; \
+             yq -r '.spec.template.spec.sources[].repoURL' "$appset" | grep -v '{{'; } | sort -u )
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    printf '%s\n' "$permitted" | grep -qxF "$repo" || fail "$project does not permit $repo"
+  done <<< "$repos"
+done
+
 echo "argo ok"
