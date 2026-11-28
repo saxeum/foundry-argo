@@ -11,6 +11,10 @@ spec:
   sourceRepos:
     - https://github.com/saxeum/foundry.git
     - https://prometheus-community.github.io/helm-charts
+    # The addons' own values. They moved to this repository with the Argo tree,
+    # and an Application whose values ref is not permitted here is an
+    # InvalidSpecError, not a render error — it never compares at all.
+    - https://github.com/saxeum/foundry-argo.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: monitoring

@@ -105,6 +105,23 @@ for f in apps/*.yaml; do
 done
 
 
+# Every source an addon Application reads must be permitted by the project that
+# Application names. This is the same InvalidSpecError class the app projects can
+# hit, and it is silent in a different way: the Application simply never compares.
+for f in clusters/staging/addons/*.yaml; do
+  # Not every file here is an Application: storageclass.yaml is the object itself.
+  [ "$(yq -r '.kind' "$f")" = "Application" ] || continue
+  project=$(yq -r '.spec.project' "$f")
+  proj_file="clusters/staging/projects/$project.yaml"
+  [ -f "$proj_file" ] || fail "$f names project '$project', which has no AppProject"
+  permitted=$(yq -r '.spec.sourceRepos[]' "$proj_file")
+  while read -r repo; do
+    [ -n "$repo" ] || continue
+    printf '%s\n' "$permitted" | grep -qxF "$repo" \
+      || fail "$f reads $repo, which project '$project' does not permit"
+  done < <(yq -r '.spec.sources[].repoURL' "$f" | grep -v '{{')
+done
+
 # A valueFile an addon reads must exist here too. The monitoring Application
 # pointed at foundry for a file that has lived in this repository since the Argo
 # tree moved, which rendered as "no such file or directory" and left the
