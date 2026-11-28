@@ -171,6 +171,22 @@ PY
 diff <(yq -o=json '.spec.template.spec.sources | .[0:2]' "$appset") <(yq -o=json '.spec.sources' "$tmp/patch-api.yaml") >/dev/null \
   || fail "templatePatch sources differ from the template's first two"
 
+# A host may be served by one environment only. Two entries whose envelopes both
+# enable ingress put two Ingresses on one ALB host (the group is shared), and
+# which rule wins is decided by group order rather than by anything visible in
+# either file. Before dev had its own name, dev and staging both declared
+# app1.foonix.net and only dev's ingress being off kept them apart.
+declare -A host_owner
+while IFS= read -r f; do
+  env=$(yq -r '.env' "$f")
+  enabled=$(yq -r '.ingress.enabled // false' "environments/$env/values.yaml")
+  [ "$enabled" = "true" ] || continue
+  host=$(yq -r '.host' "$f")
+  [ -n "$host" ] || fail "$f has no host but its environment enables ingress"
+  [ -z "${host_owner[$host]:-}" ] || fail "host $host is claimed by both ${host_owner[$host]} and $f"
+  host_owner[$host]="$f"
+done < <(find apps -name '*.yaml' -type f | sort)
+
 # The registry: one file per app and environment. No repository or revision:
 # nothing reads the app repository any more, so a field naming it would be a
 # claim with no reader.
