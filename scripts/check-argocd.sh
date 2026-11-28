@@ -42,7 +42,7 @@ yq -e '.spec.goTemplateOptions | contains(["missingkey=error"])' "$appset" >/dev
 #
 # There is no source for the app repository. Everything an Application renders
 # lives here: the chart tag and the digests in the registry, the envelope and
-# profiles, and apps/values/<app>-<component>.yaml. The app repository is read
+# profiles, and values/<app>-<component>.yaml. The app repository is read
 # to be built, never to be deployed, so a deploy cannot need a commit there and
 # Argo never reads one repository at two revisions.
 sources=$(yq -r '.spec.template.spec.sources | length' "$appset")
@@ -62,7 +62,7 @@ yq -e '.spec.template.spec.sources[] | select(.ref == "argo") | .targetRevision 
 # Values: this repository supplies the app's own values, the profile and the
 # envelope; the digest is a parameter from the registry, not a values file, so
 # it cannot be set in two places.
-for vf in '$argo/apps/values/{{ .name }}-api.yaml' '$argo/profiles/{{ .tier }}/values.yaml' '$argo/environments/{{ .env }}/values.yaml'; do
+for vf in '$argo/values/{{ .name }}-api.yaml' '$argo/profiles/{{ .tier }}/values.yaml' '$argo/environments/{{ .env }}/values.yaml'; do
   yq -e ".spec.template.spec.sources[].helm.valueFiles[]? | select(. == \"$vf\")" "$appset" >/dev/null \
     || fail "appset is missing valueFile $vf"
 done
@@ -73,6 +73,67 @@ yq -e '.spec.template.spec.sources[] | select(.path == "charts/app-web") | .helm
 if yq -e '.spec.template.spec.sources[].helm.valueFiles[]? | select(test("values-(dev|staging)"))' "$appset" >/dev/null 2>&1; then
   fail "appset still reads an app env values file; the digest would have two homes"
 fi
+
+# The app registry is read by a git files generator with the glob apps/*.yaml,
+# and that glob matches files under subdirectories too. So every yaml under apps/
+# is fed to the template: one file without name/env there breaks generation for
+# every app, and the Applications that already exist are then never updated.
+# Keep values in values/, and keep this check as the thing that notices.
+while IFS= read -r f; do
+  for key in name env; do
+    [ "$(yq -r ".$key // \"missing\"" "$f")" != "missing" ] \
+      || fail "$f is under apps/ but has no $key: the generator glob will read it and fail"
+  done
+done < <(find apps -name '*.yaml' -type f | sort)
+
+# Every valueFile a source reads must exist, with the registry's values
+# substituted into the template. A path that renders to nothing does not fail
+# here, or in CI: it fails in the cluster, later, as ComparisonError on an
+# Application nobody is watching.
+for f in apps/*.yaml; do
+  name=$(yq -r '.name' "$f"); env=$(yq -r '.env' "$f"); tier=$(yq -r '.tier' "$f")
+  while IFS= read -r vf; do
+    case "$vf" in
+      \$argo/*) ;;
+      *) continue ;;
+    esac
+    p=$(printf '%s' "${vf#\$argo/}" | sed -e "s|{{[[:space:]]*\.name[[:space:]]*}}|$name|g" \
+                                        -e "s|{{[[:space:]]*\.env[[:space:]]*}}|$env|g" \
+                                        -e "s|{{[[:space:]]*\.tier[[:space:]]*}}|$tier|g")
+    [ -f "$p" ] || fail "valueFile '$vf' renders to '$p', which does not exist (app $name-$env)"
+  done < <(yq -r '.spec.template.spec.sources[].helm.valueFiles[]?' "$appset" | sort -u)
+done
+
+
+# A valueFile an addon reads must exist here too. The monitoring Application
+# pointed at foundry for a file that has lived in this repository since the Argo
+# tree moved, which rendered as "no such file or directory" and left the
+# Application permanently ComparisonError.
+while IFS= read -r path; do
+  [ -f "${path#\$values/}" ] || fail "addon valueFile '$path' does not exist in this repository"
+done < <(grep -rhoE '\$values/[^[:space:]]+' clusters/ | sort -u)
+
+# Any source with a ref must read THIS repository: a ref pointing at foundry for
+# a file that lives here is a ComparisonError, not a sync failure, so it sits
+# there looking like Argo being slow.
+for f in clusters/staging/addons/*.yaml; do
+  grep -qE '^[[:space:]]+ref: ' "$f" || continue
+  # Presence in the file must mean presence in the parse: a yq path typo here
+  # once made this whole check read nothing and pass on a broken Application.
+  [ -n "$(yq -r '.spec.sources[] | select(.ref != null) | .ref' "$f")" ] \
+    || fail "$f has a ref this check cannot see: fix the path in this script"
+done
+refs=$( { yq -r '.spec.template.spec.sources[] | select(.ref != null) | "\(.ref) \(.repoURL)"' "$appset"
+         for f in clusters/staging/addons/*.yaml; do
+           yq -r '.spec.sources[] | select(.ref != null) | "\(.ref) \(.repoURL)"' "$f"
+         done; } | grep . || true)
+while read -r ref repo; do
+  [ -n "$ref" ] || continue
+  case "$repo" in
+    "https://github.com/saxeum/foundry-argo.git") ;;
+    *) fail "ref '$ref' reads $repo; a values ref must read this repository" ;;
+  esac
+done <<< "$refs"
 
 # templatePatch restates the sources for an API-only app; it must agree with the
 # template's first two or the two drift.

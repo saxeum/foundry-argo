@@ -5,7 +5,8 @@
 #
 # Source: https://github.com/saxeum/app1.git -- named here rather than as a
 # field, because nothing reads the app repository to deploy it. Its own values
-# are apps/values/app1-<component>.yaml.
+# are values/app1-<component>.yaml, outside apps/ because the generator glob
+# under apps/ matches subdirectories and would read them as registry entries.
 name: app1
 env: dev
 namespace: app1
